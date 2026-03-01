@@ -1,0 +1,187 @@
+<!DOCTYPE html>
+<html lang="ko">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Secure Link Manager</title>
+    <!-- Use Google Fonts -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Pretendard:wght@300;400;500;600;700&display=swap"
+        rel="stylesheet">
+    <!-- Font Awesome for Icons -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <!-- CryptoJS for Encryption -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/crypto-js/4.1.1/crypto-js.min.js"></script>
+    <link rel="stylesheet" href="style.css">
+</head>
+
+<body>
+    <!-- Login Screen -->
+    <div id="login-screen" class="screen active">
+        <div class="login-container glass-panel">
+            <div class="logo">
+                <i class="fa-solid fa-lock"></i>
+            </div>
+            <h1>Secure Link Manager</h1>
+            <p>비밀번호를 입력하여 접속하거나 초기화하세요.</p>
+
+            <div class="input-group">
+                <input type="password" id="master-password" placeholder="마스터 비밀번호 입력" autofocus>
+                <button type="button" id="toggle-password-btn" class="icon-btn"><i class="fa-solid fa-eye"></i></button>
+            </div>
+
+            <div class="button-group">
+                <button id="login-btn" class="primary-btn">잠금 해제</button>
+                <button id="init-btn" class="secondary-btn">새 비밀번호 설정</button>
+            </div>
+            <p class="warning-text"><i class="fa-solid fa-triangle-exclamation"></i> 비밀번호를 분실하면 데이터를 복구할 수 없습니다.</p>
+        </div>
+    </div>
+
+    <!-- Main Dashboard Screen -->
+    <div id="dashboard-screen" class="screen">
+        <!-- Sidebar: Folders -->
+        <aside class="sidebar">
+            <div class="sidebar-header">
+                <h2><i class="fa-solid fa-folder-tree"></i> 카테고리</h2>
+                <button id="add-folder-btn" class="icon-btn" title="새 폴더 만들기"><i
+                        class="fa-solid fa-folder-plus"></i></button>
+            </div>
+            <ul id="folder-list" class="folder-list">
+                <!-- Folders will be dynamically rendered here -->
+            </ul>
+            <div class="sidebar-footer">
+                <button id="settings-btn" class="ghost-btn"><i class="fa-solid fa-gear"></i> 설정</button>
+                <button id="lock-app-btn" class="ghost-btn"><i class="fa-solid fa-lock"></i> 잠금</button>
+            </div>
+        </aside>
+
+        <!-- Main Content: Links -->
+        <main class="main-content">
+            <header class="main-header">
+                <h1 id="current-folder-title">모든 링크</h1>
+                <div class="header-actions">
+                    <button id="add-link-btn" class="primary-btn"><i class="fa-solid fa-plus"></i> 새 링크 추가</button>
+                </div>
+            </header>
+
+            <div id="link-list" class="link-grid">
+                <!-- Links will be dynamically rendered here -->
+            </div>
+
+            <div id="empty-state" class="empty-state hidden">
+                <i class="fa-regular fa-folder-open"></i>
+                <h3>저장된 링크가 없습니다</h3>
+                <p>새로운 링크를 추가하여 보관하세요.</p>
+            </div>
+        </main>
+    </div>
+
+    <!-- Modal Base (Reusable) -->
+    <div id="modal-overlay" class="modal-overlay hidden"></div>
+
+    <!-- Add/Edit Folder Modal -->
+    <div id="folder-modal" class="modal hidden">
+        <h2 id="folder-modal-title">새 폴더</h2>
+        <div class="input-group">
+            <label for="folder-name-input">폴더 이름</label>
+            <input type="text" id="folder-name-input" placeholder="예: 업무용, 공부, 관심사 등">
+        </div>
+        <div class="modal-actions">
+            <button class="ghost-btn close-modal-btn">취소</button>
+            <button id="save-folder-btn" class="primary-btn">저장</button>
+        </div>
+    </div>
+
+    <!-- Add/Edit Link Modal -->
+    <div id="link-modal" class="modal hidden">
+        <h2 id="link-modal-title">새 링크 추가</h2>
+        <div class="input-group">
+            <label for="link-url-input">URL (사이트 주소)</label>
+            <div style="display: flex; gap: 0.5rem;">
+                <input type="url" id="link-url-input" placeholder="https://example.com" style="flex-grow: 1;">
+                <button type="button" id="fetch-preview-btn" class="secondary-btn" title="정보 자동 가져오기"><i
+                        class="fa-solid fa-wand-magic-sparkles"></i></button>
+            </div>
+            <small style="color: var(--text-muted); font-size: 0.8rem; margin-top: 0.25rem;">
+                마법봉 버튼을 누르면 제목, 설명, 썸네일 이미지를 자동으로 가져옵니다.
+            </small>
+        </div>
+
+        <!-- Preview Image Container -->
+        <div id="preview-image-container" class="hidden"
+            style="margin-bottom: 1rem; border-radius: 8px; overflow: hidden; height: 120px; border: 1px solid var(--border-color); position: relative; background-color: #000;">
+            <img id="preview-image-preview" src="" style="width: 100%; height: 100%; object-fit: cover; opacity: 0.7;">
+            <button type="button" id="remove-preview-btn" class="icon-btn"
+                style="position: absolute; top: 5px; right: 5px; background: rgba(0,0,0,0.5); color: white;"
+                title="이미지 삭제"><i class="fa-solid fa-xmark"></i></button>
+            <input type="hidden" id="link-thumbnail-input" value="">
+        </div>
+
+        <div class="input-group">
+            <label for="link-title-input">제목</label>
+            <input type="text" id="link-title-input" placeholder="사이트 이름">
+        </div>
+        <div class="input-group">
+            <label for="link-desc-input">메모 (선택사항)</label>
+            <textarea id="link-desc-input" placeholder="이 링크에 대한 간단한 설명을 적어주세요."></textarea>
+        </div>
+        <div class="input-group">
+            <label for="link-folder-select">폴더 선택</label>
+            <select id="link-folder-select">
+                <!-- Options populated dynamically -->
+            </select>
+        </div>
+        <div class="modal-actions">
+            <button class="ghost-btn close-modal-btn">취소</button>
+            <button id="save-link-btn" class="primary-btn">저장</button>
+        </div>
+    </div>
+
+    <!-- Settings Modal (Export/Import) -->
+    <div id="settings-modal" class="modal hidden">
+        <h2>설정 및 백업</h2>
+        <div class="settings-section">
+            <h3>데이터 백업</h3>
+            <p>브라우저를 초기화하거나 다른 기기로 이동할 때 데이터를 내보내어 안전하게 보관하세요. (백업 파일은 여전히 현재 비밀번호로 암호화되어 있습니다.)</p>
+            <div class="button-group">
+                <button id="export-data-btn" class="secondary-btn"><i class="fa-solid fa-download"></i> 백업 파일
+                    다운로드</button>
+                <label for="import-data-input" class="secondary-btn btn-label">
+                    <i class="fa-solid fa-upload"></i> 백업 파일 불러오기
+                </label>
+                <input type="file" id="import-data-input" accept=".slm" style="display: none;">
+            </div>
+        </div>
+        <div class="settings-section">
+            <h3>비밀번호 변경</h3>
+            <div class="input-group">
+                <input type="password" id="new-password-input" placeholder="새로운 마스터 비밀번호 설정">
+                <button id="change-pw-btn" class="primary-btn">변경하기</button>
+            </div>
+        </div>
+        <div class="modal-actions">
+            <button class="primary-btn close-modal-btn">닫기</button>
+        </div>
+    </div>
+
+    <!-- Password Confirmation Modal for Dangerous Actions -->
+    <div id="confirm-modal" class="modal hidden">
+        <h2 id="confirm-title">확인</h2>
+        <p id="confirm-msg">이 작업을 계속하시겠습니까?</p>
+        <div class="modal-actions">
+            <button class="ghost-btn close-modal-btn">취소</button>
+            <button id="confirm-action-btn" class="danger-btn">계속</button>
+        </div>
+    </div>
+
+    <!-- Toast Notification -->
+    <div id="toast" class="toast hidden"></div>
+
+    <script src="secure_store.js"></script>
+    <script src="app.js"></script>
+</body>
+
+</html>
