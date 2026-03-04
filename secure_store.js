@@ -5,6 +5,8 @@
 
 // Prefix for localStorage key to avoid collision
 const CONST_STORAGE_KEY = 'secure_link_manager_data';
+const SESSION_KEY = 'slm_session';
+const SESSION_TIMEOUT_MS = 30 * 60 * 1000; // 30 minutes
 
 class SecureStore {
     constructor() {
@@ -36,6 +38,7 @@ class SecureStore {
                 // Success: Load data and set key
                 this.data = JSON.parse(decryptedStr);
                 this.masterKey = password;
+                this._saveSession(); // Save session after successful unlock
                 return true;
             } catch (e) {
                 console.error("Decryption failed:", e);
@@ -44,9 +47,62 @@ class SecureStore {
         } else {
             // No data exists, initialize new store with this password
             this.masterKey = password;
+            this._saveSession();
             this.save();
             return true;
         }
+    }
+
+    /**
+     * Restore session from sessionStorage if valid
+     */
+    async restoreSession() {
+        if (!this.hasData()) return false;
+
+        const sessionDataStr = sessionStorage.getItem(SESSION_KEY);
+        if (!sessionDataStr) return false;
+
+        try {
+            const sessionData = JSON.parse(sessionDataStr);
+            const now = Date.now();
+
+            // Check if session has expired
+            if (now - sessionData.timestamp > SESSION_TIMEOUT_MS) {
+                sessionStorage.removeItem(SESSION_KEY);
+                return false;
+            }
+
+            // Session is valid, attempt to unlock with cached password
+            const success = await this.unlock(sessionData.key);
+            if (success) {
+                this.extendSession(); // Reset timer upon successful restore
+                return true;
+            }
+            return false;
+        } catch (e) {
+            sessionStorage.removeItem(SESSION_KEY);
+            return false;
+        }
+    }
+
+    /**
+     * Helper: Save password to session storage with timestamp
+     */
+    _saveSession() {
+        if (!this.masterKey) return;
+        const sessionData = {
+            key: this.masterKey,
+            timestamp: Date.now()
+        };
+        sessionStorage.setItem(SESSION_KEY, JSON.stringify(sessionData));
+    }
+
+    /**
+     * Update the session timestamp (called on user activity)
+     */
+    extendSession() {
+        if (!this.masterKey) return;
+        this._saveSession();
     }
 
     /**
@@ -57,11 +113,12 @@ class SecureStore {
     }
 
     /**
-     * Lock the store by clearing the master key from memory
+     * Lock the store by clearing the master key from memory and session
      */
     lock() {
         this.masterKey = null;
         this.data = { folders: [], links: [] };
+        sessionStorage.removeItem(SESSION_KEY);
     }
 
     /**

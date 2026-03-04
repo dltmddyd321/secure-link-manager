@@ -47,7 +47,18 @@ document.addEventListener('DOMContentLoaded', () => {
     // Initialize View
     initApp();
 
-    function initApp() {
+    async function initApp() {
+        // 1. Session 자동 복구 시도
+        const sessionRestored = await window.store.restoreSession();
+        if (sessionRestored) {
+            switchScreen('dashboard');
+            renderFolders();
+            renderLinks();
+            setupActivityTracker(); // 세션 연장 트래커 시작
+            return;
+        }
+
+        // 2. 복구 실패 시 기본 로그인/초기화 화면
         if (window.store.hasData()) {
             loginBtn.style.display = 'block';
             initBtn.style.display = 'none';
@@ -56,6 +67,30 @@ document.addEventListener('DOMContentLoaded', () => {
             initBtn.style.display = 'block';
             passwordInput.placeholder = "새 백업용 비밀번호 생성";
         }
+    }
+
+    // --- Session & Activity Tracking ---
+    function setupActivityTracker() {
+        // 사용자 활동 감지 시 세션 타임아웃 연장
+        const extend = () => {
+            if (window.store.masterKey) {
+                window.store.extendSession();
+            }
+        };
+
+        // 스로틀링(Throttling)을 적용하여 너무 잦은 쓰기 방지 (5초에 한 번만 연장)
+        let timeout;
+        const throttledExtend = () => {
+            if (timeout) return;
+            timeout = setTimeout(() => {
+                extend();
+                timeout = null;
+            }, 5000);
+        };
+
+        document.addEventListener('mousemove', throttledExtend);
+        document.addEventListener('keydown', throttledExtend);
+        document.addEventListener('click', throttledExtend);
     }
 
     // --- Authentication ---
@@ -70,9 +105,12 @@ document.addEventListener('DOMContentLoaded', () => {
                 switchScreen('dashboard');
                 renderFolders();
                 renderLinks();
+                setupActivityTracker(); // 로그인/초기화 성공 시 활동 감지기 실행
                 passwordInput.value = '';
+                showToast('잠금이 해제되었습니다.');
             } else {
                 showToast('비밀번호가 잘못되었습니다.');
+                passwordInput.value = '';
             }
         } catch (e) {
             showToast('데이터 접근 중 오류가 발생했습니다.');
@@ -94,10 +132,8 @@ document.addEventListener('DOMContentLoaded', () => {
     });
 
     document.getElementById('lock-app-btn').addEventListener('click', () => {
-        window.store.lock();
-        switchScreen('login');
-        initApp();
-        showToast('안전하게 잠겼습니다.');
+        window.store.lock(); // 세션스토리지 + 메모리 파기
+        window.location.reload(); // UI 초기화를 위해 새로고침 동작
     });
 
     // --- UI Helpers ---
